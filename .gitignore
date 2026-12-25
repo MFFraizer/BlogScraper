@@ -21,6 +21,7 @@ ENV/
 # Scraper output — don't commit generated ebooks
 *.epub
 *.azw3
+saved-pages/
 
 # macOS
 .DS_Store
