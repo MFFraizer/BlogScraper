@@ -16,15 +16,29 @@ async function showState(enabled) {
   });
 }
 
-chrome.action.onClicked.addListener(async () => {
-  const enabled = !(await isEnabled());
+async function setEnabled(enabled) {
   await chrome.storage.session.set({ enabled });
   await showState(enabled);
   for (const tab of await chrome.tabs.query({ url: SITE_PATTERN })) {
-    // Tabs opened before the extension was installed have no listener
-    chrome.tabs.sendMessage(tab.id, { type: "state", enabled }).catch(() => {});
+    chrome.tabs.sendMessage(tab.id, { type: "state", enabled }).catch(() => attach(tab.id));
   }
+}
+
+// Chrome adds content scripts only when a page loads. The site changes pages
+// without loading, so a tab open since before the install would never get them.
+async function attach(tabId) {
+  try {
+    await chrome.scripting.executeScript({ target: { tabId }, files: ["story.js", "content.js"] });
+  } catch (error) {
+    console.error("Could not attach to an open tab", error);
+  }
+}
+
+chrome.runtime.onInstalled.addListener(async () => {
+  for (const tab of await chrome.tabs.query({ url: SITE_PATTERN })) attach(tab.id);
 });
+
+chrome.action.onClicked.addListener(async () => setEnabled(!(await isEnabled())));
 
 async function saveFile(filename, html) {
   // Service workers cannot create blob URLs, so the page travels as a data URL
@@ -63,6 +77,13 @@ let queue = Promise.resolve();
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message.type === "isEnabled") {
     isEnabled().then((enabled) => sendResponse({ enabled }));
+    return true;
+  }
+  if (message.type === "setEnabled") {
+    setEnabled(message.enabled).then(() => sendResponse({}), (error) => {
+      console.error(error);
+      sendResponse({ error: error.message });
+    });
     return true;
   }
   if (message.type === "capture") {

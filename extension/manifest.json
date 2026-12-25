@@ -1,11 +1,11 @@
 {
   "manifest_version": 3,
   "name": "BlogScraper Capture",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Saves each story page you open so scraper.py can build an EPUB.",
   "minimum_chrome_version": "116",
-  "permissions": ["downloads", "storage"],
-  "host_permissions": ["https://www.literotica.com/s/*"],
+  "permissions": ["downloads", "scripting", "storage"],
+  "host_permissions": ["https://www.literotica.com/*"],
   "background": { "service_worker": "background.js" },
   "action": { "default_title": "Capture is off. Click to turn on." },
   "content_scripts": [

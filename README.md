@@ -84,9 +84,9 @@ Use one folder per story. The scraper works out chapter and page order from the 
 
 The extension in `extension/` saves each Literotica story page you open, so you don't need Cmd+S. You turn the pages. It never opens pages, clicks links, or touches a bot challenge.
 
-**Install once:** open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked**, and pick the `extension/` folder. Pin it to the toolbar.
+**Install once:** open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked**, and pick the `extension/` folder. The extension runs only in the Chrome profile where you load it.
 
-1. Click the toolbar icon. The badge reads **ON**. Capture starts off, and turns off again when Chrome restarts.
+1. Open a story page and click **Turn on** in the panel at the bottom right, or click the toolbar icon. Capture starts off, and turns off again when Chrome restarts.
 2. Read through the story. A panel confirms each save and lists any page you skipped.
 3. Build the EPUB:
 

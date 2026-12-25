@@ -1,15 +1,20 @@
 // Saves the story page the user has opened. It never opens pages, clicks
 // links or touches a bot challenge: a page without story text is ignored.
 
+// Chrome and the service worker may both add this script to a tab
+if (!globalThis.blogScraperAttached) {
+globalThis.blogScraperAttached = true;
+
 const STORY_SELECTOR = "div[itemprop='articleBody']";
 const CHECK_INTERVAL_MS = 500;   // the site can change page without reloading
 const PANEL_ID = "blogscraper-capture";
 const MAX_SKIPPED_SHOWN = 5;
 
-let enabled = false;
+let enabled = null;       // unknown until the service worker answers
 let busy = false;
 let handledUrl = null;    // address last captured, or last tried
 let capturedText = null;
+let panelHost = null;
 
 function pageUrl() {
   const url = new URL(location.href);
@@ -42,9 +47,11 @@ function pageHtml(url) {
 }
 
 function showPanel(text, warning = "") {
-  let host = document.getElementById(PANEL_ID);
-  if (!host) {
-    host = document.createElement("div");
+  let host = panelHost;
+  if (!host?.isConnected) {
+    // Clear a panel left by an earlier version of the extension
+    document.getElementById(PANEL_ID)?.remove();
+    host = panelHost = document.createElement("div");
     host.id = PANEL_ID;
     host.attachShadow({ mode: "open" }).innerHTML = `
       <style>
@@ -56,26 +63,50 @@ function showPanel(text, warning = "") {
           font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
         }
         p { margin: 0; }
+        button {
+          min-height: 44px; margin-top: var(--space); padding: 0 calc(var(--space) * 2);
+          border: 1px solid var(--text); border-radius: 6px;
+          background: var(--surface); color: var(--text); font: inherit; cursor: pointer;
+        }
         #warning { color: var(--warning); }
       </style>
-      <div role="status"><p id="text"></p><p id="warning"></p></div>`;
+      <div role="status"><p id="text"></p><p id="warning"></p>
+        <button id="toggle" type="button"></button></div>`;
+    host.shadowRoot.getElementById("toggle").addEventListener("click", () => {
+      chrome.runtime.sendMessage({ type: "setEnabled", enabled: !enabled }).catch(stop);
+    });
     document.body.append(host);
   }
   host.shadowRoot.getElementById("text").textContent = text;
   host.shadowRoot.getElementById("warning").textContent = warning;
+  host.shadowRoot.getElementById("toggle").textContent = enabled ? "Turn off" : "Turn on";
+}
+
+// The extension was reloaded or removed, which cuts this copy off. A reloaded
+// extension attaches a fresh copy, so this one leaves quietly.
+function stop(error) {
+  clearInterval(timer);
+  hidePanel();
+  console.error(error);
 }
 
 function hidePanel() {
-  document.getElementById(PANEL_ID)?.remove();
+  panelHost?.remove();
+  panelHost = null;
 }
 
 async function check() {
-  if (!enabled || busy) return;
+  if (enabled === null || busy) return;
   const url = pageUrl();
   if (url === handledUrl) return;
   const story = parseStoryUrl(url);
   const body = document.querySelector(STORY_SELECTOR);
   if (!story || !body) return hidePanel();
+  if (!enabled) {
+    // Say so on the page: an unnoticed "off" looks the same as a broken save
+    handledUrl = url;
+    return showPanel("Capture is off");
+  }
   const text = body.textContent;
   // After an in-page navigation the address changes before the text does.
   // Waiting for new text avoids filing the old page under the new address.
@@ -95,10 +126,7 @@ async function check() {
     const more = skipped.length > MAX_SKIPPED_SHOWN ? ` and ${skipped.length - MAX_SKIPPED_SHOWN} more` : "";
     showPanel(`Saved: Ch ${chapter}, page ${page} of ${lastPage}`, shown && `Skipped: ${shown}${more}`);
   } catch (error) {
-    // The extension was reloaded, which cuts this page off from it
-    clearInterval(timer);
-    showPanel("Not saved", "Reload this page to resume capture.");
-    console.error(error);
+    stop(error);
   } finally {
     busy = false;
   }
@@ -107,8 +135,7 @@ async function check() {
 function setEnabled(value) {
   enabled = value;
   handledUrl = capturedText = null;
-  if (enabled) check();
-  else hidePanel();
+  check();
 }
 
 chrome.runtime.onMessage.addListener((message) => {
@@ -117,4 +144,6 @@ chrome.runtime.onMessage.addListener((message) => {
 const timer = setInterval(check, CHECK_INTERVAL_MS);
 chrome.runtime.sendMessage({ type: "isEnabled" })
   .then((reply) => setEnabled(reply.enabled))
-  .catch(console.error);
+  .catch(stop);
+
+}
